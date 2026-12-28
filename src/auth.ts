@@ -71,9 +71,12 @@ export function buildClient(): PublicClientApplication {
 }
 
 /**
- * Acquire an access token. Tries silent (refresh) first, then device code.
+ * A Graph 401 must bypass the access-token cache without bypassing silent
+ * refresh. Only an explicit sign-in skips the silent attempt altogether.
  */
-export async function getAccessToken(forceInteractive = false): Promise<string> {
+export async function getAccessToken(
+  mode: "auto" | "refresh" | "interactive" = "auto"
+): Promise<string> {
   if (!CLIENT_ID || CLIENT_ID === "REPLACE_WITH_YOUR_CLIENT_ID") {
     throw new Error(
       "MS_CLIENT_ID not configured. Either the installed version has no baked-in client ID (dev fork), or you must export MS_CLIENT_ID. See README."
@@ -83,11 +86,12 @@ export async function getAccessToken(forceInteractive = false): Promise<string> 
   const pca = buildClient();
   const accounts = await pca.getTokenCache().getAllAccounts();
 
-  if (!forceInteractive && accounts.length > 0) {
+  if (mode !== "interactive" && accounts.length > 0) {
     try {
       const result = await pca.acquireTokenSilent({
         account: accounts[0],
         scopes: SCOPES,
+        forceRefresh: mode === "refresh",
       });
       if (result?.accessToken) return result.accessToken;
     } catch {
@@ -112,7 +116,7 @@ export async function getAccessToken(forceInteractive = false): Promise<string> 
 // Standalone execution: `tsx src/auth.ts` or `node dist/auth.js`
 // pathToFileURL handles Windows paths correctly (file:///C:/... vs file://C:/...)
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  getAccessToken(true)
+  getAccessToken("interactive")
     .then(() => {
       console.log("✓ Auth successful. Token cache written to", CACHE_FILE);
       process.exit(0);

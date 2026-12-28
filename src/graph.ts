@@ -130,9 +130,10 @@ function parseRetryAfterMs(headerValue: string | null): number | null {
 async function graphFetch<T>(
   path: string,
   init: RequestInit = {},
-  attempt = 0
+  attempt = 0,
+  retryToken?: string
 ): Promise<T> {
-  const token = await getAccessToken();
+  const token = retryToken ?? (await getAccessToken());
   const res = await fetch(`${GRAPH_BASE}${path}`, {
     ...init,
     headers: {
@@ -147,10 +148,10 @@ async function graphFetch<T>(
     return (await res.json()) as T;
   }
 
-  // 401: try once to re-acquire a token (cache may be stale)
+  // Retry once with the replacement token, without reading the cache again.
   if (res.status === 401 && attempt === 0) {
-    await getAccessToken(true);
-    return graphFetch<T>(path, init, attempt + 1);
+    const refreshed = await getAccessToken("refresh");
+    return graphFetch<T>(path, init, attempt + 1, refreshed);
   }
 
   // 429 / 5xx: bounded exponential retry

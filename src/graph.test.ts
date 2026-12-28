@@ -640,7 +640,10 @@ describe("retry & error handling", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("re-acquire token sur 401 puis retry", async () => {
+  it("réutilise directement le jeton renouvelé après un 401", async () => {
+    vi.mocked(getAccessToken)
+      .mockResolvedValueOnce("stale")
+      .mockResolvedValueOnce("fresh");
     const fetchMock = makeFetch([
       { status: 401, body: { error: { code: "InvalidAuthenticationToken" } } },
       { body: { value: [] } },
@@ -648,7 +651,19 @@ describe("retry & error handling", () => {
     global.fetch = fetchMock as unknown as typeof fetch;
     await listTaskLists();
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(getAccessToken).toHaveBeenCalledWith(true);
+    expect(getAccessToken).toHaveBeenCalledTimes(2);
+    expect(getAccessToken).toHaveBeenNthCalledWith(2, "refresh");
+    expect(fetchMock.mock.calls[1][1]?.headers).toMatchObject({
+      Authorization: "Bearer fresh",
+    });
+  });
+
+  it("remonte le second 401 sans nouvelle tentative", async () => {
+    const fetchMock = makeFetch([{ status: 401, body: "Unauthorized" }]);
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await expect(listTaskLists()).rejects.toThrow(/Graph 401/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(getAccessToken).toHaveBeenCalledTimes(2);
   });
 
   it("parse l'erreur Graph et expose code + message", async () => {

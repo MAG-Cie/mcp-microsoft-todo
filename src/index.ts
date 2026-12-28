@@ -1242,7 +1242,7 @@ async function main() {
   //   npx -y @mag-cie/mcp-microsoft-todo --auth
   if (process.argv.includes("--auth")) {
     try {
-      await getAccessToken(true);
+      await getAccessToken("interactive");
       console.log("\n✓ Auth successful. Token cache written. You can now use the MCP from Claude.");
       process.exit(0);
     } catch (err: any) {
